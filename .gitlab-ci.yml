@@ -1,0 +1,138 @@
+stages:
+  - build
+  - deploy
+
+# # --------------------
+# # DEBUG
+# # --------------------
+# debug_registry:
+#   stage: debug
+#   image: docker:28
+#   script:
+#     - echo "Checking docker"
+#     - docker info
+#   when: manual
+
+# before_script:
+#   - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+# --------------------
+# BUILD + PUSH
+# --------------------
+
+build_user_service:
+  stage: build
+  tags: [dev]
+  image: docker:28
+  script:
+    - echo "Building user service..."
+    - docker build -t user:latest -f user_service/Dockerfile .
+    - docker login 192.168.100.112:5050 -u root -p $REGISTRY_TOKEN
+    - docker tag user:latest 192.168.100.112:5050/greenhouse/greenhouse/user_service:latest
+    - docker push 192.168.100.112:5050/greenhouse/greenhouse/user_service:latest
+  rules:
+    - changes: 
+        - user_service/*
+        - user_service/**/*
+
+build_plant_service:
+  stage: build
+  tags: [dev]
+  image: docker:28
+  script:
+    - echo "Building plant service..."
+    - docker build -t plant:latest -f plant_service/Dockerfile .
+    - docker login 192.168.100.112:5050 -u root -p $REGISTRY_TOKEN
+    - docker tag plant:latest 192.168.100.112:5050/greenhouse/greenhouse/plant_service:latest
+    - docker push 192.168.100.112:5050/greenhouse/greenhouse/plant_service:latest
+  rules:
+    - changes:
+        - plant_service/*
+        - plant_service/**/*
+
+build_simulation_service:
+  stage: build
+  tags: [dev]
+  image: docker:28
+  script:
+    - echo "Building simulation service..."
+    - docker build -t simulation:latest -f simulation_service/Dockerfile .
+    - docker login 192.168.100.112:5050 -u root -p $REGISTRY_TOKEN
+    - docker tag simulation:latest 192.168.100.112:5050/greenhouse/greenhouse/simulation_service:latest
+    - docker push 192.168.100.112:5050/greenhouse/greenhouse/simulation_service:latest
+  rules:
+    - changes:
+        - simulation_service/*
+        - simulation_service/**/*
+
+build_websocket_service:
+  stage: build
+  tags: [dev]
+  image: docker:28
+  script:
+    - echo "Building websocket service..."
+    - docker build -t websocket:latest -f websocket_service/Dockerfile .
+    - docker login 192.168.100.112:5050 -u root -p $REGISTRY_TOKEN
+    - docker tag websocket:latest 192.168.100.112:5050/greenhouse/greenhouse/websocket_service:latest
+    - docker push 192.168.100.112:5050/greenhouse/greenhouse/websocket_service:latest
+  rules:
+    - changes:
+        - websocket_service/*
+        - websocket_service/**/*
+
+build_bug_service:
+  stage: build
+  tags: [dev]
+  image: docker:28
+  script:
+    - echo "Building bug service..."
+    - docker build -t bug:latest -f bug_service/Dockerfile .
+    - docker login 192.168.100.112:5050 -u root -p $REGISTRY_TOKEN
+    - docker tag bug:latest 192.168.100.112:5050/greenhouse/greenhouse/bug_service:latest
+    - docker push 192.168.100.112:5050/greenhouse/greenhouse/bug_service:latest
+  rules:
+    - changes:
+        - bug_service/*
+        - bug_service/**/*
+
+build_main_app:
+  stage: build
+  tags: [dev]
+  image: docker:28
+  script:
+    - echo "Building main service..."
+    - docker build -t main:latest -f Dockerfile .
+    - docker login 192.168.100.112:5050 -u root -p $REGISTRY_TOKEN
+    - docker tag main:latest 192.168.100.112:5050/greenhouse/greenhouse/main:latest
+    - docker push 192.168.100.112:5050/greenhouse/greenhouse/main:latest
+  rules:
+    - changes:
+        - main/*
+        - main/**/*
+        - Dockerfile
+# --------------------
+# DEPLOY
+# --------------------
+deploy:
+  stage: deploy
+  tags: [dev]
+  image: docker:28 
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+  before_script:
+    # - apk add --no-cache openssh-client
+    - mkdir -p ~/.ssh
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - ssh-keyscan -H 192.168.100.110 >> ~/.ssh/known_hosts
+
+  script:
+    - echo "Deploying to server..."
+    - ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no phengtin0512@192.168.100.110 "
+        docker login 192.168.100.112:5050 -u root -p $REGISTRY_TOKEN &&
+        cd /home/phengtin0512/projects/demo-tts &&
+        docker compose pull &&
+        docker compose up -d &&
+        docker compose ps
+      "
+
+
